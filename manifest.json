@@ -1,0 +1,23 @@
+{
+  "display_name": "Worldbook",
+  "plugin_id": "kira_plugin_worldbook",
+  "version": "1.0.0",
+  "icon": "logo.png",
+  "author": "BA7LCY",
+  "description": "Worldbook / lore entries injected into the prompt. Stable entries join the system prompt, changing entries ride the dynamic reminder block. Keyword, regex, schedule, scope and chance triggers, with a management page.",
+  "repo": "https://github.com/BA7LCY/kira_plugin_worldbook",
+  "tags": [
+    "worldbook",
+    "lore",
+    "prompt",
+    "context"
+  ],
+  "core_version": ">=3.4.2",
+  "uninstallable": true,
+  "locales": {
+    "zh": {
+      "display_name": "世界书",
+      "description": "把世界书条目注入提示词：固定条目进系统提示，会变的条目跟随动态提醒块。支持关键词/正则、定时、范围与概率四类触发，并提供管理页面。"
+    }
+  }
+}

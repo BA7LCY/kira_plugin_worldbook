@@ -1,0 +1,38 @@
+{
+  "max_inject_count": {
+    "name": "Max injected entries",
+    "type": "integer",
+    "default": 6,
+    "hint": "Only schedules and random entries count; a current schedule reserves one slot. Fixed/group/user/ordinary entries are excluded. Random means chance or probability<1 outside background/user classes. 0 is unlimited; extra entries spend no use.",
+    "locales": {
+      "zh": {
+        "name": "条目最大注入数",
+        "hint": "仅统计日程和随机类；当前日程先占 1 条。固定、群聊、用户模板及普通非随机条目不计数。随机含 chance 模板或概率<1（基础/用户模板除外）。0 表示不限，超限条目不消耗次数。"
+      }
+    }
+  },
+  "allow_same_priority": {
+    "name": "Allow same priority",
+    "type": "switch",
+    "default": true,
+    "hint": "When off, equal-priority replacement stays within each kind (group, user, ordinary, random). Fixed entries ignore priority; schedule handoff is separate.",
+    "locales": {
+      "zh": {
+        "name": "允许优先级相同",
+        "hint": "关闭后，只在群聊、用户、普通、随机等同类内保留同优先级最新触发的一条；固定无优先级、不参与替换，日程独立接班。"
+      }
+    }
+  },
+  "allow_llm_write": {
+    "name": "Allow the model to add entries",
+    "type": "switch",
+    "default": false,
+    "hint": "Exposes the worldbook_add_entry tool to the model. Off by default so the model cannot write lore on its own.",
+    "locales": {
+      "zh": {
+        "name": "允许模型添加条目",
+        "hint": "开启后模型可以调用 worldbook_add_entry 工具自行添加条目，默认关闭。"
+      }
+    }
+  }
+}

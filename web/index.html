@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Worldbook</title>
+  <link rel="stylesheet" href="./theme.css">
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="page-head">
+      <h1 data-i18n="page.title">世界书</h1>
+    </header>
+
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Worldbook"></nav>
+
+    <section id="panel-entries" role="tabpanel" aria-labelledby="tab-entries">
+      <form class="card" id="toolbar" autocomplete="off">
+        <div class="filters">
+          <div class="field grow">
+            <label for="f-q" data-i18n="entries.search"></label>
+            <input type="search" id="f-q">
+          </div>
+          <div class="field">
+            <label for="f-template" data-i18n="entries.templateFilter"></label>
+            <select id="f-template"></select>
+          </div>
+          <div class="field">
+            <label for="f-state" data-i18n="entries.stateFilter"></label>
+            <select id="f-state"></select>
+          </div>
+          <div class="field actions">
+            <button type="button" class="btn ghost" id="b-refresh" data-i18n="common.refresh"></button>
+            <button type="button" class="btn ghost" id="b-import" data-i18n="entries.import"></button>
+            <button type="button" class="btn ghost" id="b-export-json">JSON</button>
+            <button type="button" class="btn ghost" id="b-export-yaml">YAML</button>
+            <button type="button" class="btn" id="b-new" data-i18n="entries.create"></button>
+          </div>
+        </div>
+        <p class="hint toolbar-hint" data-i18n="entries.toolbarHint"></p>
+      </form>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="card">
+        <div id="entries-body"></div>
+      </div>
+    </section>
+
+    <section id="panel-sessions" role="tabpanel" aria-labelledby="tab-sessions" hidden>
+      <div class="card">
+        <div class="card-row between">
+          <h2 data-i18n="sessions.title"></h2>
+          <div class="row-actions">
+            <button type="button" class="btn ghost sm" id="b-sessions-refresh" data-i18n="common.refresh"></button>
+            <button type="button" class="btn danger sm" id="b-sessions-clear" data-i18n="sessions.clearAll"></button>
+          </div>
+        </div>
+        <p class="hint" data-i18n="sessions.hint"></p>
+        <div id="sessions-body"></div>
+      </div>
+    </section>
+
+    <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <div class="card">
+        <div class="card-row between">
+          <h2 data-i18n="settings.title"></h2>
+          <button type="button" class="btn" id="s-save" data-i18n="common.save"></button>
+        </div>
+        <p class="hint" data-i18n="settings.hint"></p>
+        <form class="settings-form" id="settings-form" autocomplete="off">
+          <div class="field">
+            <label for="s-max" data-i18n="settings.maxInject"></label>
+            <input type="number" id="s-max" min="0" step="1">
+            <p class="hint" data-i18n="settings.maxHint"></p>
+          </div>
+          <div class="switch-row">
+            <div>
+              <strong data-i18n="settings.samePriority"></strong>
+              <p class="hint" data-i18n="settings.sameHint"></p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="s-same">
+              <span></span>
+            </label>
+          </div>
+          <div class="switch-row">
+            <div>
+              <strong data-i18n="settings.llmWrite"></strong>
+              <p class="hint" data-i18n="settings.llmHint"></p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="s-llm">
+              <span></span>
+            </label>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+      <div class="card">
+        <h2 data-i18n="about.title"></h2>
+        <div id="about-body"></div>
+      </div>
+      <div class="card">
+        <h2 data-i18n="about.templates"></h2>
+        <div id="about-templates"></div>
+      </div>
+      <div class="card">
+        <h2 data-i18n="about.variables"></h2>
+        <div id="about-variables"></div>
+      </div>
+    </section>
+  </div>
+
+  <input type="file" id="import-file" accept=".json,.yaml,.yml,application/json,text/yaml" hidden>
+
+  <div class="modal-mask hidden" id="import-mask">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <header class="modal-head">
+        <h3 id="import-title" data-i18n="entries.importTitle"></h3>
+      </header>
+      <div class="modal-scroll">
+        <p class="hint" data-i18n="entries.importHint"></p>
+        <div class="switch-row">
+          <div>
+            <strong data-i18n="entries.importReplace"></strong>
+            <p class="hint" data-i18n="entries.importReplaceHint"></p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="i-replace">
+            <span></span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="i-cancel" data-i18n="common.cancel"></button>
+        <button type="button" class="btn" id="i-pick" data-i18n="entries.importChoose"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask hidden" id="editor-mask">
+    <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+      <header class="modal-head editor-head">
+        <div class="editor-heading">
+          <h3 id="editor-title"></h3>
+          <p class="hint hidden" id="e-template-hint"></p>
+        </div>
+        <div class="template-pick">
+          <label for="e-template" data-i18n="field.template"></label>
+          <select id="e-template"></select>
+        </div>
+      </header>
+      <div class="modal-scroll">
+        <form class="editor" id="entry-form" autocomplete="off" novalidate>
+
+          <div id="editor-fields"></div>
+
+          <div class="runtime" id="e-runtime"></div>
+          <div class="edit-error" id="e-error" role="alert"></div>
+        </form>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn danger" id="e-delete" data-i18n="common.delete"></button>
+        <button type="button" class="btn ghost" id="e-cancel" data-i18n="common.cancel"></button>
+        <button type="submit" form="entry-form" class="btn" id="e-save" data-i18n="common.save"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask confirm-mask hidden" id="confirm-mask">
+    <div class="confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="confirm-content">
+        <div class="confirm-icon" aria-hidden="true">!</div>
+        <div class="confirm-copy">
+          <h3 id="confirm-title"></h3>
+          <p id="confirm-content"></p>
+        </div>
+      </div>
+      <div class="confirm-actions">
+        <button type="button" class="btn ghost" id="confirm-cancel" data-i18n="common.cancel"></button>
+        <button type="button" class="btn danger solid" id="confirm-ok" data-i18n="common.confirm"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="./i18n.js"></script>
+  <script src="./api.js"></script>
+  <script src="./dom.js"></script>
+  <script src="./forms.js"></script>
+  <script src="./entries.js"></script>
+  <script src="./editor.js"></script>
+  <script src="./sessions.js"></script>
+  <script src="./settings.js"></script>
+  <script src="./about.js"></script>
+  <script src="./viewport.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
