@@ -70,7 +70,7 @@ def test_chance_duration_slider_matches_the_original(plugin_dir):
     forms = _read(plugin_dir, "web", "forms.js")
     assert '"chance.duration"' in forms
     assert 'FIELD_META[id + "." + row[0]]' in forms
-    assert "slider: { min: 1, max: 600, step: 10 }" in forms
+    assert "slider: { min: 0, max: 600, step: 10 }" in forms
 
 
 def test_editor_page_has_no_persistent_subtitle(plugin_dir):
@@ -208,3 +208,43 @@ def test_numeric_editor_preserves_decimal_drafts_and_saved_values(plugin_dir):
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_slider_steps_align_with_entered_values(plugin_dir):
+    forms = _read(plugin_dir, "web", "forms.js")
+    assert "slider: { min: 0, max: 600, step: 10 }" in forms
+    chance = forms.split('"chance.duration"', 1)[1].split("},", 1)[0]
+    assert "min: 0" in chance
+    assert "slider: { min: 0, max: 1, step: 0.001 }" in forms
+
+
+def test_escape_only_closes_the_confirm_layer(plugin_dir):
+    dom = _read(plugin_dir, "web", "dom.js")
+    assert 'if (event.key !== "Escape") return;' in dom
+    assert "settleConfirm(false)" in dom
+    # 捕获阶段先关确认层并拦住这次按键，避免编辑器跟着关闭
+    assert "event.stopPropagation()" in dom
+    assert "}, true);" in dom
+    editor = _read(plugin_dir, "web", "editor.js")
+    guard = editor.split('document.addEventListener("keydown"', 1)[1]
+    assert "#confirm-mask" in guard
+
+
+def test_group_and_user_entries_require_scope_in_the_editor(plugin_dir):
+    editor = _read(plugin_dir, "web", "editor.js")
+    assert 'current.template === "group"' in editor
+    assert 't("editor.validateScope")' in editor
+    i18n = _read(plugin_dir, "web", "i18n.js")
+    assert '"editor.validateScope": "群聊和用户条目必须填写生效范围。"' in i18n
+    assert '"editor.validateScope": "Group and user entries must fill in the scope."' in i18n
+
+
+def test_selection_checkbox_does_not_open_the_editor(plugin_dir):
+    entries = _read(plugin_dir, "web", "entries.js")
+    checkbox = entries.split('"aria-label": entry.name', 1)[1].split("});", 1)[0]
+    assert "event.stopPropagation()" in checkbox
+
+
+def test_entry_routes_accept_slashes_in_names(plugin_dir):
+    main = _read(plugin_dir, "main.py")
+    assert main.count('path="/entries/{name:path}"') == 2

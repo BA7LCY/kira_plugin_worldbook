@@ -149,6 +149,7 @@
     var checkbox = el("input", {
       attrs: { type: "checkbox", "aria-label": entry.name },
       on: {
+        click: function (event) { event.stopPropagation(); },
         change: function (event) {
           state.selected[entry.name] = event.target.checked;
           renderTable();

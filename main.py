@@ -594,6 +594,8 @@ class WorldbookPlugin(BasePlugin):
             raise HTTPException(400, "name is required")
         if not content:
             raise HTTPException(400, "content is required")
+        if fields.get("template") in ("group", "user") and not fields.get("scope"):
+            raise HTTPException(400, "scope is required for group/user entries")
         if self.lorebook.get(name) is not None:
             raise HTTPException(409, f"entry already exists: {name}")
 
@@ -612,7 +614,7 @@ class WorldbookPlugin(BasePlugin):
         entry = self.lorebook.get(created[0])
         return {"ok": True, "entry": entry.snapshot() if entry else None}
 
-    @register.api(method="PUT", path="/entries/{name}")
+    @register.api(method="PUT", path="/entries/{name:path}")
     async def api_update_entry(self, name: str, payload: dict) -> dict[str, Any]:
         self._require_ready()
         assert self.lorebook is not None
@@ -626,6 +628,10 @@ class WorldbookPlugin(BasePlugin):
         fields = self._clean_payload(payload)
         if "content" in fields and not fields["content"].strip():
             raise HTTPException(400, "content cannot be empty")
+        effective_template = fields.get("template") or previous.template.value
+        effective_scope = fields.get("scope", previous.scope)
+        if effective_template in ("group", "user") and not effective_scope:
+            raise HTTPException(400, "scope is required for group/user entries")
 
         try:
             entry = self.lorebook.update_entry(name, fields)
@@ -645,7 +651,7 @@ class WorldbookPlugin(BasePlugin):
 
         return {"ok": True, "entry": entry.snapshot()}
 
-    @register.api(method="DELETE", path="/entries/{name}")
+    @register.api(method="DELETE", path="/entries/{name:path}")
     async def api_delete_entry(self, name: str) -> dict[str, Any]:
         self._require_ready()
         assert self.lorebook is not None
@@ -675,6 +681,21 @@ class WorldbookPlugin(BasePlugin):
             items = load_payload(kind, content)
         except LoreFileError as e:
             raise HTTPException(400, str(e)) from e
+
+        for item in items:
+            item_template = str(
+                item.get("template") or item.get("__template_key") or "default"
+            ).strip().lower()
+            if item_template in ("group", "user"):
+                scope = item.get("scope") or []
+                if isinstance(scope, str):
+                    scope = [scope]
+                if not [s for s in scope if str(s).strip()]:
+                    raise HTTPException(
+                        400,
+                        f"scope is required for group/user entries: "
+                        f"{item.get('name') or '' }",
+                    )
 
         if replace:
             try:

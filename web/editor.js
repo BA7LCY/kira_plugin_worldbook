@@ -372,6 +372,10 @@
       showError(t("editor.validateContent"));
       return;
     }
+    if ((current.template === "group" || current.template === "user") && !payload.scope.length) {
+      showError(t("editor.validateScope"));
+      return;
+    }
 
     var button = D.$("#e-save");
     D.setBusy(button, true, t("common.loading"));
@@ -434,6 +438,9 @@
 
     document.addEventListener("keydown", function (event) {
       if (event.key !== "Escape") return;
+      // 确认框打开时 Esc 只关确认层，不连带关闭编辑器。
+      var confirmMask = D.$("#confirm-mask");
+      if (confirmMask && !confirmMask.classList.contains("hidden")) return;
       if (!D.$("#editor-mask").classList.contains("hidden")) {
         close();
       }

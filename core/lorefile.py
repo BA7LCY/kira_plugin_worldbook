@@ -24,11 +24,17 @@ class LoreFileError(ValueError):
 def _parse_yaml(text: str) -> Any:
     import yaml
 
-    return yaml.safe_load(text)
+    try:
+        return yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        raise LoreFileError(f"无法解析 YAML 文件：{e}") from e
 
 
 def _parse_json(text: str) -> Any:
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except ValueError as e:
+        raise LoreFileError(f"无法解析 JSON 文件：{e}") from e
 
 
 def _parse(kind: str, text: str) -> Any:

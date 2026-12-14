@@ -45,6 +45,16 @@ def test_load_payload_rejects_other_shapes():
         load_payload("json", '"just a string"')
 
 
+def test_load_payload_rejects_malformed_json():
+    with pytest.raises(LoreFileError):
+        load_payload("json", '{"entries": [}')
+
+
+def test_load_payload_rejects_malformed_yaml():
+    with pytest.raises(LoreFileError):
+        load_payload("yaml", "entries: [1,")
+
+
 def test_yaml_payload_round_trip(lorebook):
     lorebook.add_entries([{"name": "条目", "content": "内容", "keywords": ["触发"]}])
     text = dump_payload("yaml", lorebook.export_entries())

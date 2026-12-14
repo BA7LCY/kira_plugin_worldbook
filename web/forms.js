@@ -14,11 +14,11 @@
     duration: { type: "int", slider: { min: 0, max: 600, step: 10 }, unit: { zh: "秒", en: "s" } },
     "chance.duration": {
       type: "int",
-      slider: { min: 1, max: 600, step: 10 },
+      slider: { min: 0, max: 600, step: 10 },
       unit: { zh: "秒", en: "s" }
     },
     times: { type: "int", slider: { min: 0, max: 10, step: 1 } },
-    probability: { type: "float", slider: { min: 0, max: 1, step: 0.01 } },
+    probability: { type: "float", slider: { min: 0, max: 1, step: 0.001 } },
     content: { type: "textarea" }
   };
 

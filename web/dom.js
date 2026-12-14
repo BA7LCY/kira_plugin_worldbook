@@ -80,6 +80,15 @@
         if (event.target === mask) settleConfirm(false);
       });
     }
+    // Esc 只关闭确认层，避免误关下层编辑器。
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") return;
+      var current = $("#confirm-mask");
+      if (current && !current.classList.contains("hidden")) {
+        settleConfirm(false);
+        event.stopPropagation();
+      }
+    }, true);
   }
 
   function formatSeconds(value) {

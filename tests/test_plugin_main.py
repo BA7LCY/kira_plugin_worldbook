@@ -487,6 +487,55 @@ def test_import_api_rejects_empty_body(plugin):
     assert info.value.status_code == 400
 
 
+def test_create_group_entry_requires_scope(plugin):
+    with pytest.raises(plugin_main.HTTPException) as info:
+        run(
+            plugin.api_create_entry(
+                {"name": "g", "content": "x", "template": "group"}
+            )
+        )
+    assert info.value.status_code == 400
+    assert plugin.lorebook.get("g") is None
+
+
+def test_update_to_group_without_scope_rejected(plugin):
+    run(plugin.api_create_entry({"name": "a", "content": "body"}))
+    with pytest.raises(plugin_main.HTTPException) as info:
+        run(plugin.api_update_entry("a", {"template": "group", "scope": []}))
+    assert info.value.status_code == 400
+    run(plugin.api_update_entry("a", {"template": "group", "scope": ["123"]}))
+    assert plugin.lorebook.get("a").scope == ["123"]
+
+
+def test_import_api_rejects_malformed_json(plugin):
+    with pytest.raises(plugin_main.HTTPException) as info:
+        run(
+            plugin.api_import_entries(
+                {"filename": "book.json", "content": "{bad json"}
+            )
+        )
+    assert info.value.status_code == 400
+
+
+def test_import_api_rejects_group_entry_without_scope(plugin):
+    payload = {
+        "filename": "book.json",
+        "content": json.dumps(
+            {"entries": [{"name": "g", "content": "x", "template": "group"}]}
+        ),
+    }
+    with pytest.raises(plugin_main.HTTPException) as info:
+        run(plugin.api_import_entries(payload))
+    assert info.value.status_code == 400
+
+
+def test_slash_entry_name_can_be_updated_and_deleted(plugin):
+    run(plugin.api_create_entry({"name": "a/b", "content": "body"}))
+    run(plugin.api_update_entry("a/b", {"content": "changed"}))
+    assert plugin.lorebook.get("a/b").content == "changed"
+    assert run(plugin.api_delete_entry("a/b"))["removed"] == ["a/b"]
+
+
 def test_export_api_returns_text_for_download(plugin):
     add_entry(plugin)
     payload = run(plugin.api_export_entries({"format": "yaml"}))
