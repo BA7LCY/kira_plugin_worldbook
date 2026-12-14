@@ -83,17 +83,19 @@
       }
     });
     range.value = String(value);
-    var sync = function (raw) {
+    var sync = function (raw, writeNumberBox) {
       var number = Number(raw);
       if (isNaN(number)) number = slider.min;
       if (number < slider.min) number = slider.min;
       if (number > slider.max) number = slider.max;
       setValue(field.key, number);
       range.value = String(number);
-      numberBox.value = String(number);
+      if (writeNumberBox) numberBox.value = String(number);
     };
-    var numberBox = numberInput("e-f-" + field.key, value, field, sync);
-    range.addEventListener("input", function () { sync(range.value); });
+    // 输入中保留 0. 等小数中间态，结束编辑后再回写格式化值。
+    var numberBox = numberInput("e-f-" + field.key, value, field, function (raw) { sync(raw, false); });
+    numberBox.addEventListener("blur", function () { sync(numberBox.value, true); });
+    range.addEventListener("input", function () { sync(range.value, true); });
     var row = el("div", { className: "slider-row" }, [range, numberBox]);
     if (unit) row.appendChild(el("span", { className: "slider-unit", text: unit }));
     return row;

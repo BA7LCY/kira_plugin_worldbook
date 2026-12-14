@@ -1,6 +1,11 @@
-"""Static checks for the plugin page assets (no browser required)."""
+"""页面静态资源与数字输入回归检查（不依赖浏览器）。"""
 
 from __future__ import annotations
+
+import shutil
+import subprocess
+
+import pytest
 
 TEMPLATE_LABELS = {
     "default": "通用条目",
@@ -188,3 +193,18 @@ def test_unused_fixed_priority_is_marked_in_the_list_and_template_table(plugin_d
     i18n = _read(plugin_dir, "web", "i18n.js")
     assert '"common.notApplicable": "不适用"' in i18n
     assert '"common.notApplicable": "N/A"' in i18n
+
+
+def test_numeric_editor_preserves_decimal_drafts_and_saved_values(plugin_dir):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("数字输入回归需要 Node.js")
+    result = subprocess.run(
+        [node, str(plugin_dir / "tests" / "web_editor_numeric.cjs"), str(plugin_dir)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
