@@ -4,7 +4,7 @@
 
 条目触发 · 按需注入 · 关键词/正则 · 定时与节假日 · 概率与时限
 
-[![version](https://img.shields.io/badge/version-1.0.0-4e9a06)](https://github.com/BA7LCY/kira_plugin_worldbook)
+[![version](https://img.shields.io/badge/version-1.0.1-4e9a06)](https://github.com/BA7LCY/kira_plugin_worldbook)
 [![KiraAI](https://img.shields.io/badge/KiraAI-%E2%89%A53.4.2-3d7fbf)](https://github.com/KiraAI-Dev/KiraAI)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](https://www.python.org/)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-9aa0a6)](<LICENSE>)
@@ -27,7 +27,7 @@
 
 ## 30 秒上手
 
-1. **装插件。** 侧边栏「附加功能」→ 右上角「安装插件」→「上传」→ 选 `kira_plugin_worldbook-1.0.0.zip` →「安装」。或者把整个 `kira_plugin_worldbook` 文件夹放进 KiraAI 数据目录的 `data/plugins/`，目录名别改。
+1. **装插件。** 侧边栏「附加功能」→ 右上角「安装插件」→「上传」→ 选 `kira_plugin_worldbook-1.0.1.zip` →「安装」。或者把整个 `kira_plugin_worldbook` 文件夹放进 KiraAI 数据目录的 `data/plugins/`，目录名别改。
 
    依赖是 `croniter` 和 `PyYAML`，安装时会自动 `pip install`。自动装失败就用 KiraAI 跑的那个 Python 手动装：
 

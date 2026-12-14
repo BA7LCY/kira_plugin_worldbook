@@ -55,7 +55,7 @@ except Exception:  # noqa: BLE001  # pragma: no cover
             self.detail = detail
 
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 PLUGIN_ID = "kira_plugin_worldbook"
 
