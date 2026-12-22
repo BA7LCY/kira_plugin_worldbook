@@ -55,7 +55,7 @@ except Exception:  # noqa: BLE001  # pragma: no cover
             self.detail = detail
 
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 
 PLUGIN_ID = "kira_plugin_worldbook"
 
@@ -393,21 +393,22 @@ class WorldbookPlugin(BasePlugin):
 
     @staticmethod
     def _message_text(event: KiraMessageBatchEvent) -> str:
-        """Return the rendered text of the batch.
+        """Return the rendered text of the current (last) batch message.
+
+        Buffered batches can contain earlier messages that were not addressed
+        to the bot. Only the last message triggered this request, so earlier
+        messages must not activate keyword or chance entries.
 
         KiraMessageBatchEvent.message_str exists on the dataclass but the host
         never fills it; only each KiraIMMessage in event.messages gets a
         rendered message_str in the prepare stage. Keep the batch attribute as
-        a fallback for hosts that do populate it.
+        a fallback only when the batch carries no messages at all. An empty
+        last message stays empty instead of falling back to older history.
         """
         messages = getattr(event, "messages", None) or []
-        parts = [
-            str(getattr(message, "message_str", "") or "").strip()
-            for message in messages
-        ]
-        text = "\n".join(part for part in parts if part)
-        if text:
-            return text
+        if messages:
+            last = messages[-1]
+            return str(getattr(last, "message_str", "") or "").strip()
         return str(getattr(event, "message_str", "") or "").strip()
 
     @staticmethod

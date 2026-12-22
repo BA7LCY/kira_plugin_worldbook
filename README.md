@@ -4,7 +4,7 @@
 
 条目触发 · 按需注入 · 关键词/正则 · 定时与节假日 · 概率与时限
 
-[![version](https://img.shields.io/badge/version-1.0.1-4e9a06)](https://github.com/BA7LCY/kira_plugin_worldbook)
+[![version](https://img.shields.io/badge/version-1.0.2-4e9a06)](https://github.com/BA7LCY/kira_plugin_worldbook)
 [![KiraAI](https://img.shields.io/badge/KiraAI-%E2%89%A53.4.2-3d7fbf)](https://github.com/KiraAI-Dev/KiraAI)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](https://www.python.org/)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-9aa0a6)](<LICENSE>)
@@ -27,7 +27,7 @@
 
 ## 30 秒上手
 
-1. **装插件。** 侧边栏「附加功能」→ 右上角「安装插件」→「上传」→ 选 `kira_plugin_worldbook-1.0.1.zip` →「安装」。或者把整个 `kira_plugin_worldbook` 文件夹放进 KiraAI 数据目录的 `data/plugins/`，目录名别改。
+1. **装插件。** 侧边栏「附加功能」→ 右上角「安装插件」→「上传」→ 选 `kira_plugin_worldbook-1.0.2.zip` →「安装」。或者把整个 `kira_plugin_worldbook` 文件夹放进 KiraAI 数据目录的 `data/plugins/`，目录名别改。
 
    依赖是 `croniter` 和 `PyYAML`，安装时会自动 `pip install`。自动装失败就用 KiraAI 跑的那个 Python 手动装：
 
@@ -49,7 +49,7 @@
 
 ## 平时怎么用
 
-世界书没有命令，也不需要固定说法：它挂在每一轮对话上，只看你的消息命中没命中。所以「怎么用」主要是「条目怎么设」。
+世界书没有命令，也不需要固定说法：它挂在每一轮对话上，只看当前这条消息命中没命中（一批消息排队时只看最后一条）。所以「怎么用」主要是「条目怎么设」。
 
 <details>
 <summary>▸ 常见场景对照</summary>
@@ -98,7 +98,7 @@
 | 模板 | `default`（通用条目）/ `common`（常用条目）/ `resident`（固定条目）/ `chance`（随机条目）/ `schedule`（日程条目）/ `group`（群聊条目）/ `user`（用户条目），名称与原版一致。编辑器里的字段跟着模板走，除固定模板取消优先级控件外，其他模板仍保留原版的字段、标签和提示；切换模板会把优先级、关键词、cron、概率、有效期、次数刷成该模板的默认值（见下一节），之后仍可逐项改；新建条目默认是 `default`。 |
 | 优先级 | 有优先级的类型在各自组内按数字从小到大排序，默认 50，页面限制 0～999。**固定条目按名称确定性排序**，旧 priority 值只保留兼容、不会影响其他条目的默认优先级。 |
 | 启用 | 关掉后立刻停止注入，并从各会话缓存里移除。 |
-| 关键词 | 一行一个，按**正则**匹配（`re.search`），普通词直接写就行。特殊字符（`.*+?[](){}^$`、竖线、反斜杠）需要转义。匹配对象是**这一条消息的文本**，不是聊天历史。留空表示只能靠 cron 触发。 |
+| 关键词 | 一行一个，按**正则**匹配（`re.search`），普通词直接写就行。特殊字符（`.*+?[](){}^$`、竖线、反斜杠）需要转义。匹配对象是**这一批里的最后一条消息**（当前消息）的文本，不是同批更早的排队消息，也不是聊天历史；最后一条没有文本时不会用同批更早消息补触发。留空表示只能靠 cron 触发。 |
 | cron | 5 段标准写法 `分 时 日 月 周`，例如 `* 8-18 * * *` 表示每天 8～18 点每分钟。填错会拒绝保存。 |
 | 节假日 | `ignore`（不看）/ `workday`（仅工作日）/ `holiday`（仅节假日）。只在 cron 触发时判断。 |
 | 范围 | 逗号分隔，填 QQ 号、群号或会话 ID，命中任意一个就放行；留空表示所有会话都行。`admin` 在 KiraAI 里只匹配内置网页聊天（发送者 ID 是 `admin`）。 |

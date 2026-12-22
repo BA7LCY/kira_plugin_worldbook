@@ -59,7 +59,7 @@ def test_injection_is_not_logged_at_info(plugin, caplog):
     assert "injected" not in caplog.text
 
 
-def test_hook_reads_text_from_each_batch_message(plugin):
+def test_hook_reads_text_from_only_the_last_batch_message(plugin):
     add_entry(plugin, keywords=["second"])
     event = FakeEvent("first")
     event.messages.append(FakeMessage(text="second"))
@@ -69,6 +69,73 @@ def test_hook_reads_text_from_each_batch_message(plugin):
 
     assert req.system_prompt
     assert "## [greet]" in req.system_prompt[0].content
+
+
+def test_hook_ignores_earlier_batch_messages(plugin):
+    add_entry(plugin, keywords=["first"])
+    event = FakeEvent("first")
+    event.messages.append(FakeMessage(text="second"))
+    req = FakeRequest()
+
+    run(plugin.on_llm_request(event, req))
+
+    assert req.system_prompt == []
+
+
+def test_hook_does_not_fall_back_when_last_batch_message_is_empty(plugin):
+    add_entry(plugin, keywords=["first"])
+    event = FakeEvent("first")
+    event.messages.append(FakeMessage(text="   "))
+    event.message_str = "first"
+    req = FakeRequest()
+
+    run(plugin.on_llm_request(event, req))
+
+    assert req.system_prompt == []
+
+
+def test_hook_uses_batch_text_only_when_the_batch_has_no_messages(plugin):
+    add_entry(plugin, keywords=["first"])
+    event = FakeEvent("first")
+    event.messages = []
+    event.message_str = "first"
+    req = FakeRequest()
+
+    run(plugin.on_llm_request(event, req))
+
+    assert req.system_prompt
+    assert "## [greet]" in req.system_prompt[0].content
+
+
+def test_active_entry_keeps_injecting_on_a_non_matching_round(plugin):
+    add_entry(plugin, keywords=["hi"], duration=180, times=5)
+    first = FakeRequest()
+    later = FakeRequest()
+
+    run(plugin.on_llm_request(FakeEvent("hi"), first))
+    run(plugin.on_llm_request(FakeEvent("unrelated text"), later))
+
+    assert first.system_prompt
+    assert "## [greet]" in later.system_prompt[0].content
+
+
+@pytest.mark.skipif(not plugin_main.CRONITER_AVAILABLE, reason="croniter is missing")
+def test_hook_still_activates_an_open_cron_window(plugin):
+    add_entry(
+        plugin,
+        name="scheduled",
+        template="schedule",
+        keywords=[],
+        cron="* * * * *",
+        duration=3600,
+        times=0,
+    )
+    req = FakeRequest()
+
+    run(plugin.on_llm_request(FakeEvent("unrelated text"), req))
+
+    assert req.system_prompt
+    assert any("## [scheduled]" in p.content for p in req.system_prompt)
 
 
 def test_hook_stays_silent_without_a_message(plugin):
