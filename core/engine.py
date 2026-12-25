@@ -27,6 +27,22 @@ class RenderedSection:
     schedule: bool = False
 
 
+@dataclass(frozen=True)
+class TriggerContext:
+    """One message identity used by the activation and scope gates.
+
+    A debounced batch can carry several trigger messages. Each context keeps
+    its own text, sender and group so a keyword or user scope from one message
+    is never borrowed by another.
+    """
+
+    text: str
+    user_id: str
+    group_id: str
+    user_name: str = ""
+    is_admin: bool = False
+
+
 class WorldbookEngine:
     """Port of the original ``_decide_entries`` / ``_consume_entries`` pair."""
 
@@ -51,8 +67,34 @@ class WorldbookEngine:
         group_id: str,
         is_admin: bool,
     ) -> list[LoreEntry]:
-        """First pass: which entries may enter the session on this message."""
-        group_id = group_id or self.sessions.group_id_for(session_id)
+        """First pass for a single legacy trigger message."""
+        return self.decide_contexts(
+            session_id=session_id,
+            contexts=[
+                TriggerContext(
+                    text=text,
+                    user_id=user_id,
+                    group_id=group_id,
+                    is_admin=is_admin,
+                )
+            ],
+        )
+
+    def decide_contexts(
+        self,
+        *,
+        session_id: str,
+        contexts: list[TriggerContext],
+    ) -> list[LoreEntry]:
+        """First pass: activate an entry when any trigger context qualifies.
+
+        Contexts are evaluated in trigger order. An entry is attached at most
+        once, even when several trigger messages match it.
+        """
+        contexts = self._normalized_contexts(session_id, contexts)
+        if not contexts:
+            return []
+
         candidates: list[LoreEntry] = []
         for entry in self.lorebook.entries:
             if not entry.enabled:
@@ -62,12 +104,15 @@ class WorldbookEngine:
                 if entry.in_schedule_zone or entry.enabled_cron
                 else entry
             )
-            if candidate.check_activate(
-                text=text,
-                user_id=user_id,
-                group_id=group_id,
-                session_id=session_id,
-                is_admin=is_admin,
+            if any(
+                candidate.check_activate(
+                    text=context.text,
+                    user_id=context.user_id,
+                    group_id=context.group_id,
+                    session_id=session_id,
+                    is_admin=context.is_admin,
+                )
+                for context in contexts
             ):
                 candidates.append(candidate)
 
@@ -89,8 +134,37 @@ class WorldbookEngine:
         user_name: str = "",
         is_admin: bool = False,
     ) -> list[RenderedSection]:
-        """Inject all background facts and limit only schedules/random events."""
-        group_id = group_id or self.sessions.group_id_for(session_id)
+        """Inject active entries for one legacy sender context."""
+        return self.consume_contexts(
+            session_id=session_id,
+            contexts=[
+                TriggerContext(
+                    text="",
+                    user_id=user_id,
+                    group_id=group_id,
+                    user_name=user_name,
+                    is_admin=is_admin,
+                )
+            ],
+        )
+
+    def consume_contexts(
+        self,
+        *,
+        session_id: str,
+        contexts: list[TriggerContext],
+    ) -> list[RenderedSection]:
+        """Inject active entries using any matching trigger context.
+
+        Scope is checked independently for every context. The first matching
+        context supplies the render identity, and each entry is counted once
+        per request even when several contexts match it.
+        """
+        contexts = self._normalized_contexts(session_id, contexts)
+        if not contexts:
+            return []
+
+        group_id = contexts[0].group_id
         entries = self.sessions.get_sorted_active(session_id)
         fixed: list[LoreEntry] = []
         groups: list[LoreEntry] = []
@@ -99,13 +173,17 @@ class WorldbookEngine:
         random_events: list[LoreEntry] = []
         scheduled: list[LoreEntry] = []
         systems: dict[str, bool] = {}
+        render_contexts: dict[str, TriggerContext] = {}
         stale: list[str] = []
-        scope = {
-            "user_id": user_id,
-            "group_id": group_id,
-            "session_id": session_id,
-            "is_admin": is_admin,
-        }
+        scopes = [
+            {
+                "user_id": context.user_id,
+                "group_id": context.group_id,
+                "session_id": session_id,
+                "is_admin": context.is_admin,
+            }
+            for context in contexts
+        ]
 
         for entry in entries:
             catalog = self.lorebook.get(entry.name)
@@ -123,9 +201,15 @@ class WorldbookEngine:
                 continue
 
             # Check both copies: old snapshots must never retain a changed grant.
-            if not catalog._allow_scope(**scope) or not entry.allow_consume(**scope):
+            matching = [
+                context
+                for context, scope in zip(contexts, scopes)
+                if catalog._allow_scope(**scope) and entry.allow_consume(**scope)
+            ]
+            if not matching:
                 continue
             systems[entry.name] = system
+            render_contexts[entry.name] = matching[0]
             if entry.is_pinned_schedule:
                 scheduled.append(entry)
             elif system and entry.kind == "fixed":
@@ -175,12 +259,33 @@ class WorldbookEngine:
             self._render_section(
                 entry,
                 system=systems[entry.name],
-                user_id=user_id,
-                user_name=user_name,
-                group_id=group_id,
+                user_id=render_contexts[entry.name].user_id,
+                user_name=render_contexts[entry.name].user_name,
+                group_id=render_contexts[entry.name].group_id,
             )
             for entry in selected
         ]
+
+    def _normalized_contexts(
+        self, session_id: str, contexts: list[TriggerContext]
+    ) -> list[TriggerContext]:
+        """Fill the session group when a trigger message has no group object."""
+        fallback_group = self.sessions.group_id_for(session_id)
+        normalized: list[TriggerContext] = []
+        for context in contexts:
+            if context.group_id:
+                normalized.append(context)
+                continue
+            normalized.append(
+                TriggerContext(
+                    text=context.text,
+                    user_id=context.user_id,
+                    group_id=fallback_group,
+                    user_name=context.user_name,
+                    is_admin=context.is_admin,
+                )
+            )
+        return normalized
 
     def _render_section(
         self,
@@ -223,4 +328,4 @@ class WorldbookEngine:
         return "\n\n" + "\n\n".join(parts) + "\n\n"
 
 
-__all__ = ["RenderedSection", "WorldbookEngine"]
+__all__ = ["RenderedSection", "TriggerContext", "WorldbookEngine"]

@@ -35,7 +35,7 @@ from core.provider import LLMRequest
 
 from .core.config import PluginConfig
 from .core.cron import CRONITER_AVAILABLE, is_valid_cron
-from .core.engine import WorldbookEngine
+from .core.engine import TriggerContext, WorldbookEngine
 from .core.holidays import HolidayCalendar, set_calendar
 from .core.lorebook import HOLIDAY_FILTERS, Lorebook
 from .core.lorefile import LoreFileError, detect_kind, dump_payload, load_payload
@@ -55,7 +55,7 @@ except Exception:  # noqa: BLE001  # pragma: no cover
             self.detail = detail
 
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 
 PLUGIN_ID = "kira_plugin_worldbook"
 
@@ -267,39 +267,29 @@ class WorldbookPlugin(BasePlugin):
             req.tool_choice = "none"
 
     def _inject(self, event: KiraMessageBatchEvent, req: LLMRequest) -> None:
-        text = self._message_text(event)
+        contexts = self._trigger_contexts(event)
 
         # Notice/tool-result turns can reach the LLM with an empty rendered
-        # message. They must still consume the entries already active in the
-        # session, otherwise the stable system prefix disappears and the next
-        # request loses its cacheable prefix. Keyword and chance entries are
-        # still gated by `LoreEntry._has_text_token`, so an empty turn cannot
-        # start a new text-triggered entry; cron windows remain time-driven.
+        # message. With no trigger metadata, the legacy last-message (or batch
+        # text) context still consumes already active entries, otherwise the
+        # stable system prefix disappears and the next request loses its
+        # cacheable prefix. When trigger metadata exists but resolves to no
+        # batch message, both passes see no context and do not fall back to the
+        # last message; this keeps empty or unresolved trigger lists from
+        # inventing a trigger.
 
         assert self.engine is not None
 
         session_id = self._session_id(event)
-        user_id, user_name, group_id = self._sender(event)
 
-        # KiraAI has no chat level administrator role. The builtin WebUI chat
-        # adapter signs its user in as "admin", so that is the only identity the
-        # legacy "admin" scope can resolve to.
-        is_admin = user_id == "admin"
-
-        self.engine.decide(
+        self.engine.decide_contexts(
             session_id=session_id,
-            text=text,
-            user_id=user_id,
-            group_id=group_id,
-            is_admin=is_admin,
+            contexts=contexts,
         )
 
-        sections = self.engine.consume(
+        sections = self.engine.consume_contexts(
             session_id=session_id,
-            user_id=user_id,
-            group_id=group_id,
-            user_name=user_name,
-            is_admin=is_admin,
+            contexts=contexts,
         )
         if not sections:
             return
@@ -392,12 +382,122 @@ class WorldbookPlugin(BasePlugin):
         return True
 
     @staticmethod
-    def _message_text(event: KiraMessageBatchEvent) -> str:
-        """Return the rendered text of the current (last) batch message.
+    def _trigger_message_ids(
+        event: KiraMessageBatchEvent,
+    ) -> list[str] | None:
+        """Read trigger IDs, or return None when the event has no metadata.
+
+        The flat keys are the public contract. The nested ``multi_decision``
+        mapping is accepted so an early integration can scope its metadata
+        without claiming the top-level key. A missing key keeps the legacy
+        fallback; a present but empty or malformed value yields an empty list
+        and must not revive the last message as a trigger.
+        """
+        extra = getattr(event, "extra", None)
+        if not isinstance(extra, dict):
+            return None
+
+        missing = object()
+        value = extra.get("trigger_message_ids", missing)
+        if value is missing:
+            value = extra.get("trigger_message_id", missing)
+        if value is missing:
+            nested = extra.get("multi_decision")
+            if isinstance(nested, dict):
+                value = nested.get("trigger_message_ids", missing)
+                if value is missing:
+                    value = nested.get("trigger_message_id", missing)
+        if value is missing:
+            return None
+        if value is None:
+            return []
+        if isinstance(value, (str, int)) and not isinstance(value, bool):
+            raw_ids = [value]
+        elif isinstance(value, (list, tuple)):
+            raw_ids = list(value)
+        else:
+            return []
+        ids: list[str] = []
+        for raw in raw_ids:
+            if raw is None or isinstance(raw, bool):
+                continue
+            message_id = str(raw)
+            if message_id:
+                ids.append(message_id)
+        return ids
+
+    @classmethod
+    def _trigger_contexts(cls, event: KiraMessageBatchEvent) -> list[TriggerContext]:
+        """Resolve the batch messages that triggered this decision.
+
+        IDs are matched against ``event.messages`` in the order supplied, and
+        duplicate IDs are kept. Trigger messages are not assumed to be the
+        last message in the batch. With no metadata, the 1.0.2 last-message
+        behavior is preserved. With metadata that resolves to nothing, an
+        empty list is returned so no older batch message becomes a trigger.
+        """
+        ids = cls._trigger_message_ids(event)
+        messages = getattr(event, "messages", None) or []
+        if ids is None:
+            if messages:
+                return [cls._context_from_message(messages[-1])]
+            return [cls._batch_context(event)]
+
+        by_id: dict[str, Any] = {}
+        for message in messages:
+            message_id = getattr(message, "message_id", None)
+            if message_id is None:
+                continue
+            key = str(message_id)
+            if key and key not in by_id:
+                by_id[key] = message
+
+        contexts: list[TriggerContext] = []
+        for message_id in ids:
+            message = by_id.get(message_id)
+            if message is not None:
+                contexts.append(cls._context_from_message(message))
+        return contexts
+
+    @staticmethod
+    def _context_from_message(message: Any) -> TriggerContext:
+        sender = getattr(message, "sender", None)
+        user_id = str(getattr(sender, "user_id", "") or "")
+        user_name = str(getattr(sender, "nickname", "") or "") or str(
+            getattr(sender, "group_nickname", "") or ""
+        )
+        group = getattr(message, "group", None)
+        group_id = (
+            str(getattr(group, "group_id", "") or "") if group is not None else ""
+        )
+        # KiraAI has no chat level administrator role. The builtin WebUI chat
+        # adapter signs its user in as "admin", so that is the only identity the
+        # legacy "admin" scope can resolve to.
+        return TriggerContext(
+            text=str(getattr(message, "message_str", "") or "").strip(),
+            user_id=user_id,
+            group_id=group_id,
+            user_name=user_name,
+            is_admin=user_id == "admin",
+        )
+
+    @staticmethod
+    def _batch_context(event: KiraMessageBatchEvent) -> TriggerContext:
+        return TriggerContext(
+            text=str(getattr(event, "message_str", "") or "").strip(),
+            user_id="",
+            group_id="",
+        )
+
+    @classmethod
+    def _message_text(cls, event: KiraMessageBatchEvent) -> str:
+        """Return the rendered text of the legacy last-message fallback.
 
         Buffered batches can contain earlier messages that were not addressed
-        to the bot. Only the last message triggered this request, so earlier
-        messages must not activate keyword or chance entries.
+        to the bot. Without trigger metadata, only the last message is used,
+        matching the 1.0.2 behavior. When multi-decision supplies trigger
+        message IDs in ``event.extra``, ``_trigger_contexts`` resolves those
+        messages instead.
 
         KiraMessageBatchEvent.message_str exists on the dataclass but the host
         never fills it; only each KiraIMMessage in event.messages gets a
@@ -406,10 +506,9 @@ class WorldbookPlugin(BasePlugin):
         last message stays empty instead of falling back to older history.
         """
         messages = getattr(event, "messages", None) or []
-        if messages:
-            last = messages[-1]
-            return str(getattr(last, "message_str", "") or "").strip()
-        return str(getattr(event, "message_str", "") or "").strip()
+        if not messages:
+            return str(getattr(event, "message_str", "") or "").strip()
+        return cls._context_from_message(messages[-1]).text
 
     @staticmethod
     def _session_id(event: KiraMessageBatchEvent) -> str:
@@ -423,22 +522,14 @@ class WorldbookPlugin(BasePlugin):
         raw_id = getattr(session, "session_id", "")
         return f"{adapter}:{session_type}:{raw_id}"
 
-    @staticmethod
-    def _sender(event: KiraMessageBatchEvent) -> tuple[str, str, str]:
+    @classmethod
+    def _sender(cls, event: KiraMessageBatchEvent) -> tuple[str, str, str]:
+        """Return the legacy last-message sender tuple."""
         messages = getattr(event, "messages", None) or []
-        last = messages[-1] if messages else None
-
-        sender = getattr(last, "sender", None)
-        user_id = str(getattr(sender, "user_id", "") or "")
-        user_name = str(getattr(sender, "nickname", "") or "") or str(
-            getattr(sender, "group_nickname", "") or ""
-        )
-
-        group = getattr(last, "group", None)
-        group_id = (
-            str(getattr(group, "group_id", "") or "") if group is not None else ""
-        )
-        return user_id, user_name, group_id
+        if not messages:
+            return "", "", ""
+        context = cls._context_from_message(messages[-1])
+        return context.user_id, context.user_name, context.group_id
 
     # ------------------------------------------------------------------
     # LLM tool (disabled unless allow_llm_write is on)
