@@ -47,7 +47,7 @@ def _load_entry(plugin_dir):
 def test_entry_loads_under_the_host_synthetic_package(plugin_dir):
     module = _load_entry(plugin_dir)
     assert hasattr(module, "WorldbookPlugin")
-    assert module.VERSION == "1.0.3"
+    assert module.VERSION == "1.0.4"
 
 
 def test_manifest_matches_the_directory_name(plugin_dir):
@@ -55,7 +55,7 @@ def test_manifest_matches_the_directory_name(plugin_dir):
     assert manifest["plugin_id"] == plugin_dir.name == PLUGIN_ID
     for key in ("display_name", "version", "author", "description"):
         assert manifest[key]
-    assert manifest["version"] == "1.0.3"
+    assert manifest["version"] == "1.0.4"
     assert manifest["icon"] == "logo.png"
     assert manifest["locales"]["zh"]["display_name"]
 

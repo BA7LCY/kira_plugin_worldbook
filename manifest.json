@@ -1,7 +1,7 @@
 {
   "display_name": "Worldbook",
   "plugin_id": "kira_plugin_worldbook",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "icon": "logo.png",
   "author": "BA7LCY",
   "description": "Worldbook / lore entries injected into the prompt. Stable entries join the system prompt, changing entries ride the dynamic reminder block. Keyword, regex, schedule, scope and chance triggers, with a management page.",

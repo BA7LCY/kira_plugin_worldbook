@@ -1,4 +1,4 @@
-"""1.0.3 regression coverage for multi-decision trigger-message batches."""
+"""1.0.3/1.0.4 regression coverage for multi-decision trigger-message batches."""
 
 from __future__ import annotations
 
@@ -272,7 +272,7 @@ def test_empty_trigger_message_text_does_not_use_an_earlier_or_last_message(plug
     assert req.system_prompt == []
 
 
-def test_empty_or_unresolved_trigger_ids_do_not_consume_active_entries(plugin):
+def test_empty_or_unresolved_trigger_ids_still_consume_active_entries(plugin):
     add_entry(
         plugin,
         name="stay",
@@ -299,7 +299,42 @@ def test_empty_or_unresolved_trigger_ids_do_not_consume_active_entries(plugin):
                 req,
             )
         )
-        assert req.system_prompt == []
+        assert "## [stay]" in req.system_prompt[0].content
+
+
+def test_empty_or_unresolved_trigger_ids_consume_active_but_do_not_activate(plugin):
+    add_entry(
+        plugin,
+        name="stay",
+        template="resident",
+        keywords=["seed"],
+        duration=0,
+        times=0,
+        content="always here",
+    )
+    add_entry(plugin, name="greet", keywords=["hi"], content="hello {user_name}")
+
+    first = FakeRequest()
+    run(
+        plugin.on_llm_request(
+            event_with([message("a", "seed")], ["a"]),
+            first,
+        )
+    )
+    assert "## [stay]" in first.system_prompt[0].content
+
+    # [] covers silent/subagent rounds; the unresolved ID covers a retry whose
+    # pending trigger IDs are not in the published batch.
+    for ids in ([], ["pending-not-in-batch"]):
+        req = FakeRequest()
+        run(
+            plugin.on_llm_request(
+                event_with([message("b", "hi")], ids),
+                req,
+            )
+        )
+        assert "## [stay]" in req.system_prompt[0].content
+        assert "## [greet]" not in req.system_prompt[0].content
 
 
 def test_retry_like_event_keeps_the_original_trigger_contexts(plugin):

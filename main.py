@@ -55,7 +55,7 @@ except Exception:  # noqa: BLE001  # pragma: no cover
             self.detail = detail
 
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 
 PLUGIN_ID = "kira_plugin_worldbook"
 
@@ -268,15 +268,17 @@ class WorldbookPlugin(BasePlugin):
 
     def _inject(self, event: KiraMessageBatchEvent, req: LLMRequest) -> None:
         contexts = self._trigger_contexts(event)
+        consume_contexts = contexts or [self._fallback_context(event)]
 
         # Notice/tool-result turns can reach the LLM with an empty rendered
         # message. With no trigger metadata, the legacy last-message (or batch
         # text) context still consumes already active entries, otherwise the
         # stable system prefix disappears and the next request loses its
         # cacheable prefix. When trigger metadata exists but resolves to no
-        # batch message, both passes see no context and do not fall back to the
-        # last message; this keeps empty or unresolved trigger lists from
-        # inventing a trigger.
+        # batch message, activation sees no context so no new entry is invented,
+        # while consumption still uses the legacy fallback: silent, subagent and
+        # retry batches with empty or unresolved IDs must not drop entries that
+        # were already active.
 
         assert self.engine is not None
 
@@ -289,7 +291,7 @@ class WorldbookPlugin(BasePlugin):
 
         sections = self.engine.consume_contexts(
             session_id=session_id,
-            contexts=contexts,
+            contexts=consume_contexts,
         )
         if not sections:
             return
@@ -434,14 +436,14 @@ class WorldbookPlugin(BasePlugin):
         duplicate IDs are kept. Trigger messages are not assumed to be the
         last message in the batch. With no metadata, the 1.0.2 last-message
         behavior is preserved. With metadata that resolves to nothing, an
-        empty list is returned so no older batch message becomes a trigger.
+        empty list is returned so no older batch message becomes a trigger for
+        activation; callers may still consume active entries with the legacy
+        fallback context.
         """
         ids = cls._trigger_message_ids(event)
         messages = getattr(event, "messages", None) or []
         if ids is None:
-            if messages:
-                return [cls._context_from_message(messages[-1])]
-            return [cls._batch_context(event)]
+            return [cls._fallback_context(event)]
 
         by_id: dict[str, Any] = {}
         for message in messages:
@@ -488,6 +490,14 @@ class WorldbookPlugin(BasePlugin):
             user_id="",
             group_id="",
         )
+
+    @classmethod
+    def _fallback_context(cls, event: KiraMessageBatchEvent) -> TriggerContext:
+        """Return the legacy last-message (or batch text) context."""
+        messages = getattr(event, "messages", None) or []
+        if messages:
+            return cls._context_from_message(messages[-1])
+        return cls._batch_context(event)
 
     @classmethod
     def _message_text(cls, event: KiraMessageBatchEvent) -> str:
